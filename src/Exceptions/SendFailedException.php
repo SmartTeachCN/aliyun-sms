@@ -1,0 +1,11 @@
+<?php
+
+namespace SmartTeachCN\AliyunSms\Exceptions;
+
+final class SendFailedException extends \RuntimeException
+{
+    public function __construct(public readonly bool $outcomeUnknown = true, public readonly ?string $providerCode = null)
+    {
+        parent::__construct($outcomeUnknown ? 'SMS acceptance is unknown. Do not retry automatically.' : 'SMS request rejected.');
+    }
+}

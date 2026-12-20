@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit
+    colors="true"
+    bootstrap="../vendor/autoload.php"
+    processIsolation="true"
+>
+    <!-- PHPUnit 9 treats Flarum 1.x implicit-nullable deprecations on worker stderr as test failures.
+         E_ALL & ~E_DEPRECATED on PHP 8.1–8.5. Keep user deprecations, notices, warnings and errors. -->
+    <php>
+        <ini name="error_reporting" value="24575"/>
+    </php>
+    <testsuites>
+        <testsuite name="Flarum Integration Tests">
+            <directory suffix="Test.php">./integration</directory>
+            <exclude>./integration/tmp</exclude>
+        </testsuite>
+    </testsuites>
+</phpunit>

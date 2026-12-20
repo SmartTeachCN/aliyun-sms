@@ -1,0 +1,33 @@
+smartteachcn-aliyun-sms:
+  admin:
+    configured: 本地短信配置已齐全
+    missing_credentials: 短信凭据不可用
+    credentials: 阿里云访问凭据
+    source_missing: 可在这里录入一对 AccessKey，也可以通过服务器环境变量配置。
+    source_stored: 正在使用后台保存的凭据。更换时请重新输入完整的一对密钥。
+    source_environment: 正在使用服务器环境变量。后台保存的凭据不会生效。
+    source_incomplete: 服务器环境变量不完整。请补齐或移除后再使用后台凭据。
+    source_unreadable: 无法解密后台凭据。请恢复服务器上的加密密钥或重新录入凭据。
+    source_unsupported: 后台凭据需要 PHP sodium 扩展。也可使用服务器环境变量。
+    credentials_help: 凭据单独加密保存，保存后不再显示。请使用仅有发送短信权限的 RAM 用户。
+    https_required: 请使用 HTTPS 管理凭据。
+    save_keys: 保存凭据
+    replace: 更换凭据
+    add: 添加凭据
+    cancel: 取消
+    clear: 清除后台凭据
+    clear_confirm: 确定删除后台保存的凭据吗？此操作无法撤销，不影响服务器环境变量。
+    saved: 凭据已保存。
+    cleared: 已清除后台凭据。
+    enter_both: 请完整输入有效的 AccessKey ID 和 AccessKey Secret。
+    credentials_error: 无法更新凭据。请刷新页面，检查管理员权限和服务器存储配置。
+    invalid_settings: 请检查短信签名、模板和验证限制
+    status_help: 保存后刷新页面可更新状态。检查配置不会发送测试短信。
+    sign_name: 已审核的短信签名
+    template_id: 默认验证码模板 ID
+    template_help: 请选择已审核通过且只有一个 code 变量的模板。
+    purpose_templates: 按用途指定模板（可选）
+    purpose_help: 输入用途与模板 ID 对应的 JSON 对象。未指定的用途使用默认模板。
+    ttl: 验证码有效期（秒）
+    resend_interval: 用户和手机号各自的重发间隔（秒）
+    max_attempts: 每个验证码的最大尝试次数

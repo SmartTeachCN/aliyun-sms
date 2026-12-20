@@ -1,0 +1,33 @@
+smartteachcn-aliyun-sms:
+  admin:
+    configured: Local SMS configuration is complete
+    missing_credentials: SMS credentials unavailable
+    credentials: Alibaba Cloud credentials
+    source_missing: Enter an AccessKey pair here or configure it in the server environment.
+    source_stored: Using saved credentials. Enter a complete pair to replace them.
+    source_environment: Using the server environment. Any saved credentials are inactive.
+    source_incomplete: Complete or remove the server environment credentials before using saved credentials.
+    source_unreadable: Cannot decrypt saved credentials. Restore the server key or replace the credentials.
+    source_unsupported: Install the PHP sodium extension to save credentials or use environment variables.
+    credentials_help: Credentials are encrypted and saved separately. They cannot be viewed again. Use a RAM user with only SMS sending permission.
+    https_required: Use HTTPS to manage credentials.
+    save_keys: Save credentials
+    replace: Replace credentials
+    add: Add credentials
+    cancel: Cancel
+    clear: Clear saved credentials
+    clear_confirm: Permanently delete the saved credentials? Server environment variables will be unaffected.
+    saved: Credentials saved.
+    cleared: Saved credentials cleared.
+    enter_both: Enter a valid AccessKey ID and AccessKey Secret.
+    credentials_error: Could not update credentials. Reload and check admin permissions and server storage.
+    invalid_settings: Check the signature, templates and verification limits
+    status_help: Reload after saving to refresh this status. No test message is sent.
+    sign_name: Approved SMS signature
+    template_id: Default verification template ID
+    template_help: Use an approved template with a single variable named code.
+    purpose_templates: Templates by purpose (optional)
+    purpose_help: Enter a JSON object mapping purposes to template IDs. Other purposes use the default template.
+    ttl: Code lifetime (seconds)
+    resend_interval: Resend interval per user and phone number (seconds)
+    max_attempts: Maximum attempts per code

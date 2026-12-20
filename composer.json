@@ -1,0 +1,100 @@
+{
+    "name": "smartteachcn/aliyun-sms",
+    "description": "Aliyun SMS sending and one-time verification codes for Flarum extensions",
+    "keywords": [
+        "flarum"
+    ],
+    "type": "flarum-extension",
+    "license": "MIT",
+    "require": {
+        "php": "^8.1",
+        "alibabacloud/dysmsapi-20170525": "^5.1",
+        "flarum/core": "~1.8.0 || ~2.0.0"
+    },
+    "authors": [
+        {
+            "name": "SmartTeachCN",
+            "email": "dev@smart-teach.cn",
+            "role": "Developer"
+        }
+    ],
+    "autoload": {
+        "psr-4": {
+            "SmartTeachCN\\AliyunSms\\": "src/"
+        }
+    },
+    "extra": {
+        "flarum-extension": {
+            "title": "Aliyun SMS",
+            "category": "feature",
+            "icon": {
+                "name": "fas fa-sms",
+                "color": "#fff",
+                "backgroundColor": "#b74a00"
+            }
+        },
+        "flarum-cli": {
+            "modules": {
+                "admin": true,
+                "forum": false,
+                "js": true,
+                "jsCommon": false,
+                "css": true,
+                "locale": true,
+                "gitConf": true,
+                "githubActions": true,
+                "prettier": true,
+                "typescript": true,
+                "bundlewatch": false,
+                "backendTesting": true,
+                "editorConfig": true,
+                "styleci": true
+            }
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "autoload-dev": {
+        "psr-4": {
+            "SmartTeachCN\\AliyunSms\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": [
+            "@test:unit",
+            "@test:integration"
+        ],
+        "test:unit": "phpunit -c tests/phpunit.unit.xml",
+        "test:integration": "phpunit -c tests/phpunit.integration.xml",
+        "test:setup": "@php tests/integration/setup.php"
+    },
+    "scripts-descriptions": {
+        "test": "Runs all tests.",
+        "test:unit": "Runs all unit tests.",
+        "test:integration": "Runs all integration tests.",
+        "test:setup": "Sets up a database for use with integration tests. Execute this only once."
+    },
+    "require-dev": {
+        "flarum/testing": "^1.0 || ~2.0.0"
+    },
+    "config": {
+        "policy": {
+            "advisories": {
+                "ignore-id": {
+                    "PKSA-w9tt-7782-78jx": {
+                        "on-audit": false,
+                        "reason": "Flarum 1.x requires Flysystem 1.x, which has no patched release."
+                    },
+                    "PKSA-4m8w-st5d-6d84": {
+                        "on-audit": false,
+                        "reason": "Flarum 1.x requires Carbon 2.x, which has no fix for CarbonInterval::fromString()."
+                    },
+                    "PKSA-f7y1-63y2-26n7": {
+                        "on-audit": false,
+                        "reason": "Flarum 1.x requires Carbon 2.x, which has no fix for isoFormat() and translatedFormat()."
+                    }
+                }
+            }
+        }
+    }
+}
