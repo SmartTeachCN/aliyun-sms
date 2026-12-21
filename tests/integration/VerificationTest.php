@@ -163,12 +163,17 @@ final class VerificationTest extends TestCase
 
     public function testTimeoutRetainsCooldownWithoutActivatingChallenge(): void
     {
-        $this->sender->onSend = fn () => throw new SendFailedException();
+        $this->sender->onSend = fn () => throw new SendFailedException(
+            failureKind: 'transport_error',
+            exceptionType: \GuzzleHttp\Exception\ConnectException::class
+        );
         try {
             $this->issue();
             self::fail('Expected timeout');
         } catch (SendFailedException $e) {
             self::assertTrue($e->outcomeUnknown);
+            self::assertSame('transport_error', $e->failureKind);
+            self::assertSame(\GuzzleHttp\Exception\ConnectException::class, $e->exceptionType);
         }
         self::assertSame(0, $this->database()->table('aliyun_sms_challenges')->count());
         $this->expectException(RateLimitedException::class);

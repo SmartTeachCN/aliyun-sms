@@ -10,11 +10,15 @@ use AlibabaCloud\SDK\Dysmsapi\V20170525\Models\SendSmsRequest;
 use Darabonba\OpenApi\Exceptions\AlibabaCloudException;
 use Darabonba\OpenApi\Exceptions\ClientException;
 use Darabonba\OpenApi\Models\Config;
+use GuzzleHttp\Exception\TransferException;
+use Psr\Http\Client\NetworkExceptionInterface;
 use SmartTeachCN\AliyunSms\Contracts\SmsSenderInterface;
 use SmartTeachCN\AliyunSms\Exceptions\SendFailedException;
 
 class AliyunSmsSender implements SmsSenderInterface
 {
+    private const CODE_PATTERN = '/^[A-Za-z0-9_.-]{1,80}$/D';
+
     public function __construct(private SmsSettings $settings, private SmsCredentials $credentials)
     {
     }
@@ -53,14 +57,24 @@ class AliyunSmsSender implements SmsSenderInterface
             }
             $message = $response->body->message ?? null;
             $requestId = $response->body->requestId ?? null;
-            $unknown = !is_string($code) || $code === '';
+            $unknown = !is_string($code) || !preg_match(self::CODE_PATTERN, $code);
+            $kind = $unknown ? 'invalid_response' : 'provider_error';
+            $exceptionType = null;
         } catch (\Throwable $error) {
             // Dara wraps the last exception even when retries are disabled.
             if ($error instanceof DaraUnableRetryException) {
                 $error = $error->getLastException();
             }
+            // get_debug_type() omits the source filename embedded in anonymous class names.
+            $exceptionType = get_debug_type($error);
             if (!$error instanceof AlibabaCloudException) {
-                throw new SendFailedException();
+                $kind = match (true) {
+                    $error instanceof TransferException, $error instanceof NetworkExceptionInterface => 'transport_error',
+                    $error instanceof \JsonException => 'invalid_response',
+                    default => 'sdk_error',
+                };
+
+                throw new SendFailedException(failureKind: $kind, exceptionType: $exceptionType);
             }
 
             // Only read response fields, never the SDK's formatted exception or request.
@@ -69,6 +83,8 @@ class AliyunSmsSender implements SmsSenderInterface
             $message = $data['Message'] ?? $data['message'] ?? null;
             $requestId = $error->getRequestId() ?: ($data['RequestId'] ?? $data['requestId'] ?? null);
             $unknown = !$error instanceof ClientException;
+            // OpenAPI also throws ClientException locally, e.g. for missing credentials.
+            $kind = ($error->getStatusCode() || $data || $requestId) ? 'provider_error' : 'sdk_error';
         }
 
         $sensitive = [$phone, ...$credentials];
@@ -80,9 +96,11 @@ class AliyunSmsSender implements SmsSenderInterface
         }
         throw new SendFailedException(
             $unknown,
-            $this->diagnostic($code, '/^[A-Za-z0-9_.-]{1,80}$/D', $sensitive),
+            $this->diagnostic($code, self::CODE_PATTERN, $sensitive),
             $this->diagnostic($message, '/^[^\p{C}\p{Zl}\p{Zp}]{1,512}$/uD', $sensitive),
-            $this->diagnostic($requestId, '/^[A-Za-z0-9_-]{1,128}$/D', $sensitive)
+            $this->diagnostic($requestId, '/^[A-Za-z0-9_-]{1,128}$/D', $sensitive),
+            $kind,
+            $exceptionType
         );
     }
 
