@@ -124,6 +124,20 @@ $sender->send($verifiedPhone, 'SMS_123456789', ['name' => '张三'], '已审核�
 | `InvalidArgumentException` / `JsonException` | 检查用户、手机号、用途、模板及可编码的模板参数 |
 | `verify()` 返回 `false` | 验证码错误、过期、耗尽、已消费或绑定不匹配。向用户给出统一提示，禁止继续敏感操作 |
 
+`SendFailedException` 提供以下可空的只读属性，供服务端排查：
+
+| 属性 | 阿里云字段 | 用途 |
+| --- | --- | --- |
+| `$e->providerCode` | `Code` | 定位错误类别 |
+| `$e->providerMessage` | `Message` | 查看服务商返回的单行错误说明，最多 512 个字符 |
+| `$e->requestId` | `RequestId` | 关联阿里云请求，不是短信回执 `BizId` |
+| `$e->failureKind` | 本地分类 | `provider_error`（服务商返回错误）、`transport_error`（HTTP 传输、网络或 TLS 异常）、`sdk_error`（本地 SDK 或 PHP 运行时异常）、`invalid_response`（响应无法解析或缺少有效 `Code`） |
+| `$e->exceptionType` | 本地类型 | 解开 Dara 重试包装后的异常类名；正常返回的业务错误没有底层异常，此时为 `null` |
+
+`failureKind` 用于排查原因，不表示能否重发。即使是 `provider_error`，服务端错误也可能无法确认受理结果。只以 `outcomeUnknown` 判断受理状态。网络、TLS 和运行时故障只提供分类与类型，不读取异常文本来猜测原因，也不传递原异常、请求或调用栈。
+
+HTTP 成功但业务拒绝、SDK 返回结构化错误时均可读取。字段缺失、格式不合法或包含收件号码、凭据原值或至少 4 字节的模板参数值时，对应属性为 `null`。网络超时可能没有任何服务商字段。`getMessage()` 仍只返回通用提示，不附带原始 SDK 异常。请勿将异常对象或服务商消息直接返回前端。日志优先记录错误码和请求 ID，服务商消息仍应视作不可信数据，按业务要求脱敏后再使用。
+
 明确拒绝或缺少配置会释放本次占位。结果未知时保留占位至少 30 秒，默认 60 秒。失败不会激活新挑战，原挑战仍按原期限和次数验证。数据库故障也应中止操作，尤其是发送后写库异常时，不能据此认定短信未发出。
 
 ## 本地验证

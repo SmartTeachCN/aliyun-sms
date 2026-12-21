@@ -146,12 +146,14 @@ final class VerificationTest extends TestCase
     {
         [$id, $code] = $this->issue();
         Carbon::setTestNow(Carbon::now()->addMinute());
-        $this->sender->onSend = fn () => throw new SendFailedException(false);
+        $this->sender->onSend = fn () => throw new SendFailedException(false, 'isv.Error', '请求被拒绝', 'request-400');
         try {
             $this->issue();
             self::fail('Expected sender failure');
         } catch (SendFailedException $e) {
             self::assertFalse($e->outcomeUnknown);
+            self::assertSame('请求被拒绝', $e->providerMessage);
+            self::assertSame('request-400', $e->requestId);
         }
         self::assertTrue($this->check($id, $code));
         $this->sender->onSend = null;
@@ -161,12 +163,17 @@ final class VerificationTest extends TestCase
 
     public function testTimeoutRetainsCooldownWithoutActivatingChallenge(): void
     {
-        $this->sender->onSend = fn () => throw new SendFailedException();
+        $this->sender->onSend = fn () => throw new SendFailedException(
+            failureKind: 'transport_error',
+            exceptionType: \GuzzleHttp\Exception\ConnectException::class
+        );
         try {
             $this->issue();
             self::fail('Expected timeout');
         } catch (SendFailedException $e) {
             self::assertTrue($e->outcomeUnknown);
+            self::assertSame('transport_error', $e->failureKind);
+            self::assertSame(\GuzzleHttp\Exception\ConnectException::class, $e->exceptionType);
         }
         self::assertSame(0, $this->database()->table('aliyun_sms_challenges')->count());
         $this->expectException(RateLimitedException::class);
