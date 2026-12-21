@@ -146,12 +146,14 @@ final class VerificationTest extends TestCase
     {
         [$id, $code] = $this->issue();
         Carbon::setTestNow(Carbon::now()->addMinute());
-        $this->sender->onSend = fn () => throw new SendFailedException(false);
+        $this->sender->onSend = fn () => throw new SendFailedException(false, 'isv.Error', '请求被拒绝', 'request-400');
         try {
             $this->issue();
             self::fail('Expected sender failure');
         } catch (SendFailedException $e) {
             self::assertFalse($e->outcomeUnknown);
+            self::assertSame('请求被拒绝', $e->providerMessage);
+            self::assertSame('request-400', $e->requestId);
         }
         self::assertTrue($this->check($id, $code));
         $this->sender->onSend = null;

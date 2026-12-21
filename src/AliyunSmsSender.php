@@ -2,10 +2,12 @@
 
 namespace SmartTeachCN\AliyunSms;
 
+use AlibabaCloud\Dara\Exception\DaraUnableRetryException;
 use AlibabaCloud\Dara\Models\RuntimeOptions;
 use AlibabaCloud\Dara\RetryPolicy\RetryOptions;
 use AlibabaCloud\SDK\Dysmsapi\V20170525\Dysmsapi;
 use AlibabaCloud\SDK\Dysmsapi\V20170525\Models\SendSmsRequest;
+use Darabonba\OpenApi\Exceptions\AlibabaCloudException;
 use Darabonba\OpenApi\Exceptions\ClientException;
 use Darabonba\OpenApi\Models\Config;
 use SmartTeachCN\AliyunSms\Contracts\SmsSenderInterface;
@@ -17,8 +19,12 @@ class AliyunSmsSender implements SmsSenderInterface
     {
     }
 
-    public function send(string $phone, string $templateId, array $parameters = [], ?string $signName = null): void
-    {
+    public function send(
+        #[\SensitiveParameter] string $phone,
+        string $templateId,
+        #[\SensitiveParameter] array $parameters = [],
+        ?string $signName = null
+    ): void {
         $phone = Phone::normalize($phone);
         $signName = trim($signName ?? $this->settings->signName());
         if ($signName === '' || trim($templateId) === '') {
@@ -41,17 +47,43 @@ class AliyunSmsSender implements SmsSenderInterface
                 'autoretry' => false,
                 'maxAttempts' => 1,
             ]));
-        } catch (ClientException $error) {
-            throw new SendFailedException(false, $this->providerCode($error->code));
-        } catch (\Throwable) {
-            // SDK exceptions and their traces may contain credentials or the complete request.
-            throw new SendFailedException();
+            $code = $response->body->code ?? null;
+            if ($code === 'OK') {
+                return;
+            }
+            $message = $response->body->message ?? null;
+            $requestId = $response->body->requestId ?? null;
+            $unknown = !is_string($code) || $code === '';
+        } catch (\Throwable $error) {
+            // Dara wraps the last exception even when retries are disabled.
+            if ($error instanceof DaraUnableRetryException) {
+                $error = $error->getLastException();
+            }
+            if (!$error instanceof AlibabaCloudException) {
+                throw new SendFailedException();
+            }
+
+            // Only read response fields, never the SDK's formatted exception or request.
+            $data = is_array($error->data) ? $error->data : [];
+            $code = $error->code;
+            $message = $data['Message'] ?? $data['message'] ?? null;
+            $requestId = $error->getRequestId() ?: ($data['RequestId'] ?? $data['requestId'] ?? null);
+            $unknown = !$error instanceof ClientException;
         }
 
-        $code = $response->body->code ?? null;
-        if ($code !== 'OK') {
-            throw new SendFailedException(!is_string($code) || $code === '', $this->providerCode($code));
+        $sensitive = [$phone, ...$credentials];
+        foreach ($parameters as $parameter) {
+            // Short counters like "1" can occur in nearly every request ID.
+            if (strlen((string) $parameter) >= 4) {
+                $sensitive[] = (string) $parameter;
+            }
         }
+        throw new SendFailedException(
+            $unknown,
+            $this->diagnostic($code, '/^[A-Za-z0-9_.-]{1,80}$/D', $sensitive),
+            $this->diagnostic($message, '/^[^\p{C}\p{Zl}\p{Zp}]{1,512}$/uD', $sensitive),
+            $this->diagnostic($requestId, '/^[A-Za-z0-9_-]{1,128}$/D', $sensitive)
+        );
     }
 
     protected function client(#[\SensitiveParameter] array $credentials): Dysmsapi
@@ -62,8 +94,18 @@ class AliyunSmsSender implements SmsSenderInterface
         ]));
     }
 
-    private function providerCode(mixed $code): ?string
+    private function diagnostic(mixed $value, string $pattern, #[\SensitiveParameter] array $sensitive): ?string
     {
-        return is_string($code) && preg_match('/^[A-Za-z0-9_.-]{1,80}$/D', $code) ? $code : null;
+        if (!is_string($value) || trim($value) === '' || !preg_match($pattern, $value)) {
+            return null;
+        }
+
+        foreach ($sensitive as $input) {
+            if ($input !== null && $input !== '' && str_contains($value, $input)) {
+                return null;
+            }
+        }
+
+        return $value;
     }
 }

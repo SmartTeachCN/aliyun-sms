@@ -2,8 +2,11 @@
 
 namespace SmartTeachCN\AliyunSms\Tests\unit;
 
+use AlibabaCloud\Dara\Exception\DaraUnableRetryException;
+use AlibabaCloud\Dara\RetryPolicy\RetryPolicyContext;
 use AlibabaCloud\SDK\Dysmsapi\V20170525\Dysmsapi;
 use Darabonba\OpenApi\Exceptions\ClientException;
+use Darabonba\OpenApi\Exceptions\ServerException;
 use Flarum\Foundation\Paths;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Database\ConnectionInterface;
@@ -76,7 +79,12 @@ final class AliyunSmsSenderTest extends TestCase
     public function testRejectsBusinessErrorDespiteHttpSuccess(): void
     {
         $this->sdk->expects(self::once())->method('callApi')->willReturn([
-            'statusCode' => 200, 'body' => ['Code' => 'isv.BUSINESS_LIMIT_CONTROL', 'Message' => 'test-only'],
+            'statusCode' => 200,
+            'body' => [
+                'Code' => 'isv.BUSINESS_LIMIT_CONTROL',
+                'Message' => '触发业务流控',
+                'RequestId' => 'B1A24122-57D5-4FA1-9EA7-65B14E0E2D51',
+            ],
         ]);
         try {
             $this->sender->send('13800000000', 'SMS_1');
@@ -84,7 +92,9 @@ final class AliyunSmsSenderTest extends TestCase
         } catch (SendFailedException $e) {
             self::assertFalse($e->outcomeUnknown);
             self::assertSame('isv.BUSINESS_LIMIT_CONTROL', $e->providerCode);
-            self::assertStringNotContainsString('test-only', $e->getMessage());
+            self::assertSame('触发业务流控', $e->providerMessage);
+            self::assertSame('B1A24122-57D5-4FA1-9EA7-65B14E0E2D51', $e->requestId);
+            self::assertStringNotContainsString($e->providerMessage, $e->getMessage());
         }
     }
 
@@ -92,14 +102,78 @@ final class AliyunSmsSenderTest extends TestCase
     {
         $this->sdk->expects(self::once())->method('callApi')->willThrowException(new ClientException([
             'code' => 'InvalidAccessKeyId.NotFound', 'message' => 'test-only', 'statusCode' => 403,
+            'requestId' => 'request-403',
+            'data' => ['Message' => 'The AccessKey ID does not exist.'],
         ]));
         try {
             $this->sender->send('13800000000', 'SMS_1');
             self::fail('Expected rejection');
         } catch (SendFailedException $e) {
             self::assertFalse($e->outcomeUnknown);
+            self::assertSame('InvalidAccessKeyId.NotFound', $e->providerCode);
+            self::assertSame('The AccessKey ID does not exist.', $e->providerMessage);
+            self::assertSame('request-403', $e->requestId);
             self::assertNull($e->getPrevious());
             self::assertStringNotContainsString('test-only', (string) $e);
+        }
+    }
+
+    public function testDaraWrappedRejectionKeepsStructuredFieldsOnly(): void
+    {
+        $error = new ClientException([
+            'code' => 'isv.SMS_TEMPLATE_ILLEGAL',
+            'message' => 'private SDK context',
+            'data' => ['message' => '模板不合法', 'requestId' => 'request-400'],
+        ]);
+        $wrapped = new DaraUnableRetryException(new RetryPolicyContext(['exception' => $error]));
+        $this->sdk->expects(self::once())->method('callApi')->willThrowException($wrapped);
+        try {
+            $this->sender->send('13800000000', 'SMS_1');
+            self::fail('Expected rejection');
+        } catch (SendFailedException $e) {
+            self::assertFalse($e->outcomeUnknown);
+            self::assertSame('isv.SMS_TEMPLATE_ILLEGAL', $e->providerCode);
+            self::assertSame('模板不合法', $e->providerMessage);
+            self::assertSame('request-400', $e->requestId);
+            self::assertNull($e->getPrevious());
+            self::assertStringNotContainsString('private SDK context', (string) $e);
+        }
+    }
+
+    public function testServerFailureKeepsRequestIdWithoutAssumingRejection(): void
+    {
+        $this->sdk->expects(self::once())->method('callApi')->willThrowException(new ServerException([
+            'code' => 'InternalError', 'statusCode' => 500, 'message' => 'private SDK context',
+            'requestId' => 'request-500',
+        ]));
+        try {
+            $this->sender->send('13800000000', 'SMS_1');
+            self::fail('Expected server error');
+        } catch (SendFailedException $e) {
+            self::assertTrue($e->outcomeUnknown);
+            self::assertSame('InternalError', $e->providerCode);
+            self::assertNull($e->providerMessage);
+            self::assertSame('request-500', $e->requestId);
+        }
+    }
+
+    public function testDropsEchoedInputsAndInvalidDiagnostics(): void
+    {
+        $this->sdk->expects(self::exactly(4))->method('callApi')->willReturnOnConsecutiveCalls(
+            ['body' => ['Code' => 'isv.Error', 'Message' => 'Phone: 13800000000', 'RequestId' => 'test-only']],
+            ['body' => ['Code' => 'isv.Error', 'Message' => '验证码 012345', 'RequestId' => "bad\nline"]],
+            ['body' => ['Code' => 'isv.Error', 'Message' => "bad\rline", 'RequestId' => ['invalid']]],
+            ['body' => ['Code' => 'isv.Error', 'Message' => str_repeat('长', 513), 'RequestId' => str_repeat('x', 129)]]
+        );
+        for ($i = 0; $i < 4; ++$i) {
+            try {
+                $this->sender->send('13800000000', 'SMS_1', ['code' => '012345']);
+                self::fail('Expected rejection');
+            } catch (SendFailedException $e) {
+                self::assertSame('isv.Error', $e->providerCode);
+                self::assertNull($e->providerMessage);
+                self::assertNull($e->requestId);
+            }
         }
     }
 
@@ -111,6 +185,9 @@ final class AliyunSmsSenderTest extends TestCase
             self::fail('Expected timeout');
         } catch (SendFailedException $e) {
             self::assertTrue($e->outcomeUnknown);
+            self::assertNull($e->providerCode);
+            self::assertNull($e->providerMessage);
+            self::assertNull($e->requestId);
             self::assertNull($e->getPrevious());
             self::assertStringNotContainsString('test-only', (string) $e);
         }
